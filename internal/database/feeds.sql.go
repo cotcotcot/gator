@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,6 +52,99 @@ func (q *Queries) CreateFeed(ctx context.Context, arg CreateFeedParams) (Feed, e
 		&i.Name,
 		&i.Url,
 		&i.UserID,
+	)
+	return i, err
+}
+
+const getFeeds = `-- name: GetFeeds :many
+SELECT feeds.id as id, 
+	feeds.created_at as "creation date",
+	feeds.updated_at as "udpate date",
+	feeds.name as name,
+	feeds.url as url,
+	feeds.user_id as "user id",
+	users.name as "user name"
+FROM feeds
+left join users
+on feeds.user_id = users.id
+`
+
+type GetFeedsRow struct {
+	ID           uuid.UUID
+	CreationDate time.Time
+	UdpateDate   time.Time
+	Name         string
+	Url          string
+	UserID       uuid.UUID
+	UserName     sql.NullString
+}
+
+func (q *Queries) GetFeeds(ctx context.Context) ([]GetFeedsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getFeeds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetFeedsRow
+	for rows.Next() {
+		var i GetFeedsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreationDate,
+			&i.UdpateDate,
+			&i.Name,
+			&i.Url,
+			&i.UserID,
+			&i.UserName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getFeedsByUrl = `-- name: GetFeedsByUrl :one
+SELECT feeds.id as id, 
+	feeds.created_at as "creation date",
+	feeds.updated_at as "udpate date",
+	feeds.name as name,
+	feeds.url as url,
+	feeds.user_id as "user id",
+	users.name as "user name"
+FROM feeds
+	left join users
+		on feeds.user_id = users.id
+WHERE feeds.url = $1
+`
+
+type GetFeedsByUrlRow struct {
+	ID           uuid.UUID
+	CreationDate time.Time
+	UdpateDate   time.Time
+	Name         string
+	Url          string
+	UserID       uuid.UUID
+	UserName     sql.NullString
+}
+
+func (q *Queries) GetFeedsByUrl(ctx context.Context, url string) (GetFeedsByUrlRow, error) {
+	row := q.db.QueryRowContext(ctx, getFeedsByUrl, url)
+	var i GetFeedsByUrlRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreationDate,
+		&i.UdpateDate,
+		&i.Name,
+		&i.Url,
+		&i.UserID,
+		&i.UserName,
 	)
 	return i, err
 }

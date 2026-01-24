@@ -50,6 +50,71 @@ func (c *commands) register(name string, f func(*state, command) error) {
 
 }
 
+func handlerFollow(s *state, cmd command) error{
+        if len(cmd.Args) < 1 {
+		return errors.New("addfeed need the feed url and name as argument")
+	}
+
+	if s == nil {
+		return errors.New("No state was given as parameter")
+	}
+	url := cmd.Args[0]
+	
+	username := s.cfg.CurrentUserName
+
+	user, err := s.db.GetUser(context.Background(), username)
+	if err != nil {
+		return fmt.Errorf("couldn't find user: %w", err)
+	}
+
+	feed, err := s.db.GetFeedsByUrl(context.Background(), url)
+	if err != nil {
+		return fmt.Errorf("could’t find the feed: %w", err)
+	}
+
+
+	feed_follow, err:= s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		ID:        uuid.New(),
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+		UserID:   user.ID,
+		FeedID:   feed.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("couldn't create feed: %w", err)
+	}
+
+	fmt.Printf("Feed %s added successfully to user %s.", feed_follow.Name, feed_follow.UserName)
+	fmt.Println(feed)
+	return nil
+
+}	
+
+func handlerFollowing(s *state, cmd command) error{
+	if s == nil {
+		return errors.New("No state was given as parameter")
+	}
+	username := s.cfg.CurrentUserName
+
+	user, err := s.db.GetUser(context.Background(), username)
+	if err != nil {
+		return fmt.Errorf("couldn't find user: %w", err)
+	}
+
+	
+	feeds, err := s.db.GetFeedFollowsForUser(context.Background(), user.ID)
+	if err != nil {
+		return fmt.Errorf("couldn't create feed: %w", err)
+	}
+
+	fmt.Println("User feeds:")
+	for _, feed:= range feeds{
+		fmt.Println("=== %s",feed.Name)
+	}
+	return nil
+
+}	
+
 func handlerAddFeed(s *state, cmd command) error{
         if len(cmd.Args) < 2 {
 		return errors.New("addfeed need the feed url and name as argument")
@@ -81,9 +146,20 @@ func handlerAddFeed(s *state, cmd command) error{
 		return fmt.Errorf("couldn't create feed: %w", err)
 	}
 
-
 	fmt.Println("Feed created successfully:")
 	fmt.Println(feed)
+
+	_, err = s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		ID:        uuid.New(),
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+		FeedID:   feed.ID,
+		UserID:   user.ID,
+	})
+	if err!= nil{
+		return err 
+	}
+
 	return nil
 
 }	
@@ -142,6 +218,22 @@ func handlerLogin(s *state, cmd command) error{
 func printUser(user database.User) {
 	fmt.Printf(" * ID:      %v\n", user.ID)
 	fmt.Printf(" * Name:    %v\n", user.Name)
+}
+
+func handlerGetFeeds(s *state, cmd command) error{
+	feeds, err := s.db.GetFeeds(context.Background())
+	if err != nil {
+		return fmt.Errorf("couldn't get feeds: %w", err)
+	}
+	fmt.Println("            Name           |            url              |    user name   ")
+	for _, feed:= range feeds{
+		name:= feed.Name
+		url:= feed.Url
+		username:= feed.UserName
+
+		fmt.Printf("%20s|%20s|%20s\n", name, url, username)
+	}		
+	return nil
 }
 
 func handlerGetUsers(s *state, cmd command) error{
